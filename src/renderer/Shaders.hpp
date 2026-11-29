@@ -105,9 +105,56 @@ uniform float discardAlphaValue;
 uniform int applyTint;
 uniform vec3 tint;
 
-void main() {
+uniform float liquidProgress;
 
-    vec4 pixColor = texture2D(tex, v_texcoord);
+vec2 flow(vec2 p, float t) {
+    vec2 q = vec2(
+        sin(2.0 * p.y + 1.3 * p.x + t) + 0.45 * sin(5.0 * p.x - 3.0 * p.y - 2.0 * t),
+        cos(2.3 * p.x - p.y - t) + 0.42 * cos(4.2 * p.y + 2.0 * p.x + 2.0 * t)
+    );
+    return vec2(
+        sin(2.4 * p.y + 1.5 * q.x - t),
+        cos(2.7 * p.x + 1.6 * q.y + t)
+    ) + 0.35 * q;
+}
+
+vec2 mirrored(vec2 uv) {
+    return 1.0 - abs(mod(uv, 2.0) - 1.0);
+}
+
+vec3 sampleDesktop(vec2 uv) {
+    return texture2D(tex, mirrored(uv)).rgb;
+}
+
+vec3 liquidColor(vec2 uv) {
+    float phase = 1.3 * liquidProgress;
+    float dissolve = 0.5 - 0.5 * cos(3.14159265359 * liquidProgress);
+    float aspect = fullSize.x / fullSize.y;
+    vec2 scale = vec2(aspect, 1.0);
+    vec2 p = (uv - 0.5) * scale;
+    vec2 stream = flow(3.0 * p, phase);
+    vec2 bent = p + 0.27 * dissolve * stream;
+    stream = mix(stream, flow(4.2 * bent, phase), 0.53);
+    vec2 point = uv + (0.39 * dissolve / scale) * stream;
+
+    vec2 tangent = normalize(vec2(-stream.y, stream.x) + vec2(0.001));
+    vec2 ribbon = tangent * (0.027 * dissolve / scale);
+    vec2 crossRibbon = vec2(-ribbon.y / aspect, ribbon.x * aspect);
+    vec3 ink = sampleDesktop(point) * 0.26;
+    ink += (sampleDesktop(point - ribbon) + sampleDesktop(point + ribbon)) * 0.21;
+    ink += (sampleDesktop(point - 2.2 * ribbon) + sampleDesktop(point + 2.2 * ribbon)) * 0.09;
+    ink += (sampleDesktop(point - crossRibbon) + sampleDesktop(point + crossRibbon)) * 0.07;
+
+    float shimmer = 0.5 + 0.5 * sin(3.5 * stream.x - 2.5 * stream.y + phase);
+    vec3 sheen = sampleDesktop(point + 3.4 * ribbon + crossRibbon);
+    ink = mix(ink, sheen, dissolve * (0.08 + 0.18 * shimmer));
+    return ink;
+}
+
+void main() {
+    vec4 pixColor = liquidProgress > 0.0
+        ? vec4(liquidColor(v_texcoord), 1.0)
+        : texture2D(tex, v_texcoord);
 
     if (discardOpaque == 1 && pixColor[3] * alpha == 1.0)
 	    discard;

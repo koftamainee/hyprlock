@@ -45,6 +45,7 @@ void CBackground::configure(const std::unordered_map<std::string, std::any>& pro
     try {
         color             = std::any_cast<Hyprlang::INT>(props.at("color"));
         blurPasses        = std::any_cast<Hyprlang::INT>(props.at("blur_passes"));
+        m_liquid          = std::any_cast<Hyprlang::INT>(props.at("liquid")) != 0;
         blurSize          = std::any_cast<Hyprlang::INT>(props.at("blur_size"));
         vibrancy          = std::any_cast<Hyprlang::FLOAT>(props.at("vibrancy"));
         vibrancy_darkness = std::any_cast<Hyprlang::FLOAT>(props.at("vibrancy_darkness"));
@@ -234,6 +235,12 @@ bool CBackground::draw(const SRenderData& data) {
 
     const auto& TEX    = getPrimaryAssetTex();
     const auto  TEXBOX = getScaledBoxForTextureSize(TEX.m_vSize, viewport);
+    if (m_liquid && isScreenshot && TEX.m_iTarget == GL_TEXTURE_2D && (!g_pHyprlock->isFadingOutOrTerminating() || g_pRenderer->isLiquidRewinding())) {
+        if (const auto progress = g_pRenderer->liquidBackgroundProgress()) {
+            g_pRenderer->renderTexture(TEXBOX, TEX, 1.f, 0, {}, *progress);
+            return g_pRenderer->liquidBackgroundMoving();
+        }
+    }
     if (data.opacity < 1.0 && scAsset) {
         const auto& SCTEX = getScAssetTex();
         g_pRenderer->renderTextureMix(TEXBOX, SCTEX, TEX, 1.0, data.opacity, 0);

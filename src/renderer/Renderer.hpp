@@ -32,7 +32,7 @@ class CRenderer {
 
     void            renderRect(const CBox& box, const CHyprColor& col, int rounding = 0);
     void            renderBorder(const CBox& box, const CGradientValueData& gradient, int thickness, int rounding = 0, float alpha = 1.0);
-    void            renderTexture(const CBox& box, const CTexture& tex, float a = 1.0, int rounding = 0, std::optional<eTransform> tr = {});
+    void            renderTexture(const CBox& box, const CTexture& tex, float a = 1.0, int rounding = 0, std::optional<eTransform> tr = {}, float liquidProgress = 0.f);
     void renderTextureMix(const CBox& box, const CTexture& tex, const CTexture& tex2, float a = 1.0, float mixFactor = 0.0, int rounding = 0, std::optional<eTransform> tr = {});
     void blurFB(const CFramebuffer& outfb, SBlurParams params);
 
@@ -44,6 +44,10 @@ class CRenderer {
     void                                  removeWidgetsFor(OUTPUTID id);
     void                                  reconfigureWidgetsFor(OUTPUTID id);
 
+    std::optional<float>                     liquidBackgroundProgress();
+    bool                                     liquidBackgroundMoving() const;
+    std::optional<std::chrono::milliseconds> startLiquidRewind();
+    bool                                     isLiquidRewinding() const;
     void                                  startFadeIn();
     void                                  startFadeOut(bool unlock = false);
     void                                  warpOpacity(float warpOpacity);
@@ -63,6 +67,14 @@ class CRenderer {
 
     Mat3x3             projMatrix = Mat3x3::identity();
     Mat3x3             projection;
+
+    using LiquidClock = std::chrono::steady_clock;
+    std::optional<LiquidClock::time_point> m_liquidStarted;
+    std::optional<LiquidClock::time_point> m_liquidRewindStarted;
+    std::chrono::milliseconds              m_liquidDuration{0};
+    std::chrono::milliseconds              m_liquidRewindDuration{0};
+    float                                  m_liquidRewindFrom = 0.f;
+    float                                  liquidRewindElapsed() const;
 
     PHLANIMVAR<float>  opacity;
 

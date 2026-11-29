@@ -258,6 +258,8 @@ void CConfigManager::init() {
     m_config.addConfigValue("auth:fingerprint:retry_delay", Hyprlang::INT{250});
 
     m_config.addConfigValue("animations:enabled", Hyprlang::INT{1});
+    m_config.addConfigValue("animations:liquid_duration", Hyprlang::INT{6500});
+    m_config.addConfigValue("animations:liquid_rewind_duration", Hyprlang::INT{500});
 
     m_config.addSpecialCategory("background", Hyprlang::SSpecialCategoryOptions{.key = nullptr, .anonymousKeyBased = true});
     m_config.addSpecialConfigValue("background", "monitor", Hyprlang::STRING{""});
@@ -265,6 +267,7 @@ void CConfigManager::init() {
     m_config.addSpecialConfigValue("background", "color", Hyprlang::INT{0xFF111111});
     m_config.addSpecialConfigValue("background", "blur_size", Hyprlang::INT{8});
     m_config.addSpecialConfigValue("background", "blur_passes", Hyprlang::INT{0});
+    m_config.addSpecialConfigValue("background", "liquid", Hyprlang::INT{0});
     m_config.addSpecialConfigValue("background", "noise", Hyprlang::FLOAT{0.0117});
     m_config.addSpecialConfigValue("background", "contrast", Hyprlang::FLOAT{0.8917});
     m_config.addSpecialConfigValue("background", "brightness", Hyprlang::FLOAT{0.8172});
@@ -418,6 +421,7 @@ std::vector<CConfigManager::SWidgetConfig> CConfigManager::getWidgetConfigs() {
                 {"color", m_config.getSpecialConfigValue("background", "color", k.c_str())},
                 {"blur_size", m_config.getSpecialConfigValue("background", "blur_size", k.c_str())},
                 {"blur_passes", m_config.getSpecialConfigValue("background", "blur_passes", k.c_str())},
+                {"liquid", m_config.getSpecialConfigValue("background", "liquid", k.c_str())},
                 {"noise", m_config.getSpecialConfigValue("background", "noise", k.c_str())},
                 {"contrast", m_config.getSpecialConfigValue("background", "contrast", k.c_str())},
                 {"vibrancy", m_config.getSpecialConfigValue("background", "vibrancy", k.c_str())},

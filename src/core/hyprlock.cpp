@@ -549,7 +549,13 @@ void CHyprlock::fadeOutAndUnlock() {
         return;
     }
 
-    g_pRenderer->startFadeOut(true);
+    if (g_pRenderer->isLiquidRewinding())
+        return;
+
+    if (const auto rewindDuration = g_pRenderer->startLiquidRewind())
+        addTimer(*rewindDuration, [](ASP<CTimer>, void*) { g_pHyprlock->releaseSessionLock(); }, nullptr);
+    else
+        g_pRenderer->startFadeOut(true);
 
     renderAllOutputs();
 }

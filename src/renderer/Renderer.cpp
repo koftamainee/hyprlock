@@ -12,6 +12,9 @@
 #include <GLES3/gl3ext.h>
 #include <GLES2/gl2ext.h>
 #include <algorithm>
+#include <cmath>
+#include <limits>
+#include <numbers>
 #include "widgets/PasswordInputField.hpp"
 #include "widgets/Background.hpp"
 #include "widgets/Label.hpp"
@@ -75,7 +78,18 @@ static void glMessageCallbackA(GLenum source, GLenum type, GLuint id, GLenum sev
     Log::logger->log(Log::INFO, "[gl] {}", (const char*)message);
 }
 
+static std::chrono::milliseconds readLiquidDuration(const char* key) {
+    const auto VALUE = g_pConfigManager->getValue<Hyprlang::INT>(key);
+    return std::chrono::milliseconds(std::clamp<Hyprlang::INT>(*VALUE, 0, std::numeric_limits<int>::max()));
+}
+
 CRenderer::CRenderer() {
+    static const auto ANIMATIONS = g_pConfigManager->getValue<Hyprlang::INT>("animations:enabled");
+    if (*ANIMATIONS) {
+        m_liquidDuration       = readLiquidDuration("animations:liquid_duration");
+        m_liquidRewindDuration = readLiquidDuration("animations:liquid_rewind_duration");
+    }
+
     g_pEGL->makeCurrent(nullptr);
 
     glEnable(GL_DEBUG_OUTPUT);
@@ -225,7 +239,7 @@ CRenderer::SRenderFeedback CRenderer::renderLock(const CSessionLockSurface& surf
     // render widgets
     const auto WIDGETS = getOrCreateWidgetsFor(surf);
     for (auto& w : WIDGETS) {
-        feedback.needsFrame = w->draw({WIDGETOPACITY}) || feedback.needsFrame;
+        feedback.needsFrame = w->draw({WIDGETOPACITY * (1.f - liquidRewindElapsed())}) || feedback.needsFrame;
     }
 
     glDisable(GL_BLEND);
@@ -299,7 +313,7 @@ void CRenderer::renderBorder(const CBox& box, const CGradientValueData& gradient
     glDisableVertexAttribArray(borderShader.texAttrib);
 }
 
-void CRenderer::renderTexture(const CBox& box, const CTexture& tex, float a, int rounding, std::optional<eTransform> tr) {
+void CRenderer::renderTexture(const CBox& box, const CTexture& tex, float a, int rounding, std::optional<eTransform> tr, float liquidProgress) {
     const auto ROUNDEDBOX = box.copy().round();
     Mat3x3     matrix     = projMatrix.projectBox(ROUNDEDBOX, tr.value_or(HYPRUTILS_TRANSFORM_FLIPPED_180), box.rot);
     Mat3x3     glMatrix   = projection.copy().multiply(matrix);
@@ -325,6 +339,7 @@ void CRenderer::renderTexture(const CBox& box, const CTexture& tex, float a, int
     glUniform1i(shader->discardOpaque, 0);
     glUniform1i(shader->discardAlpha, 0);
     glUniform1i(shader->applyTint, 0);
+    glUniform1f(shader->getUniformLocation("liquidProgress"), liquidProgress);
 
     glVertexAttribPointer(shader->posAttrib, 2, GL_FLOAT, GL_FALSE, 0, fullVerts);
     glVertexAttribPointer(shader->texAttrib, 2, GL_FLOAT, GL_FALSE, 0, fullVerts);
@@ -610,6 +625,45 @@ void CRenderer::startFadeIn() {
     *opacity = 1.f;
 
     opacity->setCallbackOnEnd([this](auto) { opacity->setConfig(g_pConfigManager->m_AnimationTree.getConfig("fadeOut")); }, true);
+}
+
+std::optional<float> CRenderer::liquidBackgroundProgress() {
+    if (m_liquidDuration.count() == 0)
+        return std::nullopt;
+
+    const auto NOW = LiquidClock::now();
+    if (m_liquidRewindStarted)
+        return m_liquidRewindFrom * (1.f - liquidRewindElapsed());
+    if (!m_liquidStarted)
+        m_liquidStarted = NOW;
+
+    const auto ELAPSED = std::chrono::duration<float>(NOW - *m_liquidStarted) / m_liquidDuration;
+    return std::sin(std::min(ELAPSED, 1.f) * std::numbers::pi_v<float> / 2.f);
+}
+
+bool CRenderer::liquidBackgroundMoving() const {
+    if (m_liquidRewindStarted)
+        return liquidRewindElapsed() < 1.f;
+    return m_liquidStarted && LiquidClock::now() - *m_liquidStarted < m_liquidDuration;
+}
+
+std::optional<std::chrono::milliseconds> CRenderer::startLiquidRewind() {
+    if (!m_liquidStarted || m_liquidRewindStarted || m_liquidRewindDuration.count() == 0)
+        return std::nullopt;
+
+    m_liquidRewindFrom    = liquidBackgroundProgress().value_or(0.f);
+    m_liquidRewindStarted = LiquidClock::now();
+    return m_liquidRewindDuration;
+}
+
+bool CRenderer::isLiquidRewinding() const {
+    return m_liquidRewindStarted.has_value();
+}
+
+float CRenderer::liquidRewindElapsed() const {
+    if (!m_liquidRewindStarted)
+        return 0.f;
+    return std::min(std::chrono::duration<float>(LiquidClock::now() - *m_liquidRewindStarted) / m_liquidRewindDuration, 1.f);
 }
 
 void CRenderer::startFadeOut(bool unlock) {

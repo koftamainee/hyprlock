@@ -73,6 +73,7 @@ class CBackground : public IWidget {
     ASP<CTexture>                   scAsset      = nullptr;
     ASP<CTexture>                   pendingAsset = nullptr;
     bool                            isScreenshot = false;
+    bool                            m_liquid     = false;
     bool                            firstRender  = true;
 
     int                             reloadTime = -1;
