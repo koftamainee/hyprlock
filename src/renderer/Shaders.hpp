@@ -106,6 +106,7 @@ uniform int applyTint;
 uniform vec3 tint;
 
 uniform float liquidProgress;
+uniform float liquidPhase;
 
 vec2 flow(vec2 p, float t) {
     vec2 q = vec2(
@@ -127,7 +128,7 @@ vec3 sampleDesktop(vec2 uv) {
 }
 
 vec3 liquidColor(vec2 uv) {
-    float phase = 1.3 * liquidProgress;
+    float phase = liquidPhase;
     float dissolve = 0.5 - 0.5 * cos(3.14159265359 * liquidProgress);
     float aspect = fullSize.x / fullSize.y;
     vec2 scale = vec2(aspect, 1.0);

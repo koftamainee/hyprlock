@@ -236,8 +236,8 @@ bool CBackground::draw(const SRenderData& data) {
     const auto& TEX    = getPrimaryAssetTex();
     const auto  TEXBOX = getScaledBoxForTextureSize(TEX.m_vSize, viewport);
     if (m_liquid && isScreenshot && TEX.m_iTarget == GL_TEXTURE_2D && (!g_pHyprlock->isFadingOutOrTerminating() || g_pRenderer->isLiquidRewinding())) {
-        if (const auto progress = g_pRenderer->liquidBackgroundProgress()) {
-            g_pRenderer->renderTexture(TEXBOX, TEX, 1.f, 0, {}, *progress);
+        if (const auto frame = g_pRenderer->liquidBackgroundFrame()) {
+            g_pRenderer->renderTexture(TEXBOX, TEX, 1.f, 0, {}, frame->progress, frame->phase);
             return g_pRenderer->liquidBackgroundMoving();
         }
     }

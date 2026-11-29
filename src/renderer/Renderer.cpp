@@ -88,6 +88,10 @@ CRenderer::CRenderer() {
     if (*ANIMATIONS) {
         m_liquidDuration       = readLiquidDuration("animations:liquid_duration");
         m_liquidRewindDuration = readLiquidDuration("animations:liquid_rewind_duration");
+        const auto PHASE_SPAN  = *g_pConfigManager->getValue<Hyprlang::FLOAT>("animations:liquid_phase_span");
+        const auto FRACTION    = *g_pConfigManager->getValue<Hyprlang::FLOAT>("animations:liquid_drift_fraction");
+        m_liquidPhaseSpan      = std::isfinite(PHASE_SPAN) ? std::max(PHASE_SPAN, 0.f) : 1.3f;
+        m_liquidDriftFraction  = std::isfinite(FRACTION) ? std::clamp(FRACTION, 0.f, 1.f) : 0.25f;
     }
 
     g_pEGL->makeCurrent(nullptr);
@@ -313,7 +317,7 @@ void CRenderer::renderBorder(const CBox& box, const CGradientValueData& gradient
     glDisableVertexAttribArray(borderShader.texAttrib);
 }
 
-void CRenderer::renderTexture(const CBox& box, const CTexture& tex, float a, int rounding, std::optional<eTransform> tr, float liquidProgress) {
+void CRenderer::renderTexture(const CBox& box, const CTexture& tex, float a, int rounding, std::optional<eTransform> tr, float liquidProgress, float liquidPhase) {
     const auto ROUNDEDBOX = box.copy().round();
     Mat3x3     matrix     = projMatrix.projectBox(ROUNDEDBOX, tr.value_or(HYPRUTILS_TRANSFORM_FLIPPED_180), box.rot);
     Mat3x3     glMatrix   = projection.copy().multiply(matrix);
@@ -340,6 +344,7 @@ void CRenderer::renderTexture(const CBox& box, const CTexture& tex, float a, int
     glUniform1i(shader->discardAlpha, 0);
     glUniform1i(shader->applyTint, 0);
     glUniform1f(shader->getUniformLocation("liquidProgress"), liquidProgress);
+    glUniform1f(shader->getUniformLocation("liquidPhase"), liquidPhase);
 
     glVertexAttribPointer(shader->posAttrib, 2, GL_FLOAT, GL_FALSE, 0, fullVerts);
     glVertexAttribPointer(shader->texAttrib, 2, GL_FLOAT, GL_FALSE, 0, fullVerts);
@@ -627,32 +632,38 @@ void CRenderer::startFadeIn() {
     opacity->setCallbackOnEnd([this](auto) { opacity->setConfig(g_pConfigManager->m_AnimationTree.getConfig("fadeOut")); }, true);
 }
 
-std::optional<float> CRenderer::liquidBackgroundProgress() {
+std::optional<CRenderer::SLiquidFrame> CRenderer::liquidBackgroundFrame() {
     if (m_liquidDuration.count() == 0)
         return std::nullopt;
 
     const auto NOW = LiquidClock::now();
-    if (m_liquidRewindStarted)
-        return m_liquidRewindFrom * (1.f - liquidRewindElapsed());
     if (!m_liquidStarted)
         m_liquidStarted = NOW;
 
-    const auto ELAPSED = std::chrono::duration<float>(NOW - *m_liquidStarted) / m_liquidDuration;
-    return std::sin(std::min(ELAPSED, 1.f) * std::numbers::pi_v<float> / 2.f);
+    const double ELAPSED  = m_liquidRewindStarted ? m_liquidRewindFrom : std::chrono::duration<double>(NOW - *m_liquidStarted) / m_liquidDuration;
+    const double OPENING  = std::min(ELAPSED, 1.0);
+    const double PLAYHEAD = m_liquidRewindStarted ? OPENING * (1.0 - std::sin(liquidRewindElapsed() * std::numbers::pi / 2.0)) : OPENING;
+    const double PROGRESS = std::sin(PLAYHEAD * std::numbers::pi / 2.0);
+    // The linear share keeps the phase velocity continuous when the opening ends.
+    const double PHASE = m_liquidPhaseSpan * ((1.0 - m_liquidDriftFraction) * PROGRESS + m_liquidDriftFraction * (PLAYHEAD + std::max(ELAPSED - 1.0, 0.0)));
+    return SLiquidFrame{
+        .progress = sc<float>(PROGRESS),
+        .phase    = sc<float>(std::fmod(PHASE, 2.0 * std::numbers::pi)),
+    };
 }
 
 bool CRenderer::liquidBackgroundMoving() const {
     if (m_liquidRewindStarted)
         return liquidRewindElapsed() < 1.f;
-    return m_liquidStarted && LiquidClock::now() - *m_liquidStarted < m_liquidDuration;
+    return m_liquidStarted && ((m_liquidPhaseSpan > 0.f && m_liquidDriftFraction > 0.f) || LiquidClock::now() - *m_liquidStarted < m_liquidDuration);
 }
 
 std::optional<std::chrono::milliseconds> CRenderer::startLiquidRewind() {
     if (!m_liquidStarted || m_liquidRewindStarted || m_liquidRewindDuration.count() == 0)
         return std::nullopt;
 
-    m_liquidRewindFrom    = liquidBackgroundProgress().value_or(0.f);
     m_liquidRewindStarted = LiquidClock::now();
+    m_liquidRewindFrom    = std::chrono::duration<double>(*m_liquidRewindStarted - *m_liquidStarted) / m_liquidDuration;
     return m_liquidRewindDuration;
 }
 

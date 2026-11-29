@@ -260,6 +260,8 @@ void CConfigManager::init() {
     m_config.addConfigValue("animations:enabled", Hyprlang::INT{1});
     m_config.addConfigValue("animations:liquid_duration", Hyprlang::INT{6500});
     m_config.addConfigValue("animations:liquid_rewind_duration", Hyprlang::INT{500});
+    m_config.addConfigValue("animations:liquid_phase_span", Hyprlang::FLOAT{1.3f});
+    m_config.addConfigValue("animations:liquid_drift_fraction", Hyprlang::FLOAT{0.25f});
 
     m_config.addSpecialCategory("background", Hyprlang::SSpecialCategoryOptions{.key = nullptr, .anonymousKeyBased = true});
     m_config.addSpecialConfigValue("background", "monitor", Hyprlang::STRING{""});
